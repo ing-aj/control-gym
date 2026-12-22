@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <title>GymOS — Mostrador, Acceso QR y POS</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181B'/%3E%3Cpath d='M14 32h36M19 21v22M45 21v22M12 25v14M52 25v14' stroke='%23FFFFFF' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <!-- Tipografía Inter vía Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS vía CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          colors: {
+            canvas: 'var(--bg-canvas)',
+            surface: 'var(--bg-surface)',
+            brand: 'var(--brand-primary)',
+            brandHover: 'var(--brand-hover)',
+            money: 'var(--money-green)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Librerías externas confiables vía CDN -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="bg-canvas text-zinc-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- BARRA SUPERIOR -->
+  <header class="sticky top-0 z-30 bg-white border-b border-zinc-200 px-3 sm:px-6 py-3 shadow-sm">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M7 7v10M17 7v10M4 9v6M20 9v6" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 id="header-gym-name" class="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900 truncate">IRON PULSE GYM</h1>
+          <div class="flex items-center gap-2 text-xs">
+            <span id="role-badge" class="px-2 py-0.5 rounded-md font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">MODO MOSTRADOR</span>
+            <span id="hid-indicator" class="hidden sm:inline-flex items-center gap-1.5 text-zinc-500 font-medium">
+              <span class="w-2 h-2 rounded-full bg-emerald-600"></span> Lector USB/HID listo
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navegación Desktop -->
+      <nav class="hidden lg:flex items-center gap-1" aria-label="Navegación principal">
+        <button data-view="checkin" class="nav-item active px-3.5 py-2 rounded-lg text-sm font-semibold border border-transparent">Acceso QR</button>
+        <button data-view="new-member" class="nav-item px-3.5 py-2 rounded-lg text-sm font-semibold border border-transparent">Nuevo Cliente</button>
+        <button data-view="members" class="nav-item px-3.5 py-2 rounded-lg text-sm font-semibold border border-transparent">Clientes</button>
+        <button data-view="pos" class="nav-item px-3.5 py-2 rounded-lg text-sm font-semibold border border-transparent">POS</button>
+        <button data-view="cash" class="nav-item px-3.5 py-2 rounded-lg text-sm font-semibold border border-transparent">Caja</button>
+        <button data-view="admin" class="nav-item px-3.5 py-2 rounded-lg text-sm font-semibold border border-transparent">Admin</button>
+      </nav>
+
+      <!-- Botón Cambio de Rol -->
+      <button id="btn-toggle-role" class="touch-btn px-3 sm:px-4 py-2 rounded-lg bg-white hover:bg-zinc-100 border border-zinc-300 text-xs sm:text-sm font-semibold text-zinc-800 flex items-center gap-2 shrink-0 shadow-sm">
+        <svg class="w-4 h-4 text-zinc-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+        <span id="btn-toggle-role-label">Dueño</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-6 pb-safe-nav">
+
+    <!-- =====================================================
+         VISTA 1: ESCANEAR ACCESO (CHECK-IN)
+    ====================================================== -->
+    <section id="view-checkin" class="app-view space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Columna Escáner y Búsqueda -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 sm:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-xl font-bold tracking-tight text-zinc-900">Control de Acceso</h2>
+                <p class="text-xs sm:text-sm text-zinc-500 mt-0.5">Escanea con cámara, lector USB/Bluetooth o busca por nombre/teléfono.</p>
+              </div>
+              <div class="flex gap-2">
+                <button id="btn-start-camera" class="touch-btn btn-brand px-4 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 shadow-sm">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  Activar Cámara
+                </button>
+                <button id="btn-stop-camera" class="hidden touch-btn px-4 py-2.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-semibold text-sm shadow-sm">
+                  Detener
+                </button>
+              </div>
+            </div>
+
+            <!-- Visor de Cámara -->
+            <div id="camera-wrapper" class="hidden space-y-2">
+              <div id="qr-reader" class="w-full max-w-md mx-auto"></div>
+            </div>
+
+            <!-- Alerta de error de cámara -->
+            <div id="camera-error-box" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-medium"></div>
+
+            <!-- Búsqueda manual o entrada rápida -->
+            <div class="space-y-2">
+              <label for="checkin-search-input" class="block text-xs font-semibold uppercase tracking-wider text-zinc-500">Búsqueda Manual (Nombre o Teléfono)</label>
+              <div class="relative">
+                <input id="checkin-search-input" type="text" autocomplete="off" placeholder="Escribe nombre o últimos dígitos del teléfono..."
+                  class="pos-input w-full rounded-xl px-4 py-3.5 text-base" />
+              </div>
+              <div id="checkin-search-results" class="space-y-2 max-h-72 overflow-y-auto"></div>
+            </div>
+
+            <!-- Aviso Lector HID -->
+            <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center gap-3 text-xs text-zinc-600">
+              <svg class="w-5 h-5 text-zinc-700 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10" />
+              </svg>
+              <span><strong class="text-zinc-900">Lector QR físico USB/Bluetooth (HID):</strong> Activo automáticamente en esta pantalla. Solo dispara al código QR del cliente.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Columna Últimos Accesos -->
+        <div class="lg:col-span-5">
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 space-y-3 h-full">
+            <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <h3 class="text-base font-bold text-zinc-900">Accesos Recientes (Hoy)</h3>
+              <span id="today-checkins-count" class="tabular-nums px-2.5 py-1 rounded-md bg-zinc-100 border border-zinc-200 text-zinc-800 text-xs font-semibold">0 hoy</span>
+            </div>
+            <div id="recent-checkins-list" class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+              <p class="text-sm text-zinc-400 text-center py-8">Sin registros hoy.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         VISTA 2: NUEVO CLIENTE Y TARJETA DIGITAL
+    ====================================================== -->
+    <section id="view-new-member" class="app-view hidden">
+      <form id="form-new-member" class="max-w-3xl mx-auto bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 sm:p-6 space-y-6" novalidate>
+        <div class="border-b border-zinc-100 pb-4">
+          <h2 class="text-xl font-bold tracking-tight text-zinc-900">Alta Rápida de Cliente</h2>
+          <p class="text-sm text-zinc-500 mt-0.5">Registra al socio, cobra su membresía y genera su credencial QR en un solo paso.</p>
+        </div>
+
+        <!-- Datos personales y foto -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+          <!-- Foto del socio -->
+          <div class="md:col-span-5 flex flex-col items-center gap-3 p-4 rounded-2xl bg-zinc-50 border border-zinc-200">
+            <div class="w-36 h-36 rounded-2xl overflow-hidden bg-white border border-zinc-200 flex items-center justify-center relative shadow-sm">
+              <img id="nm-photo-preview" src="" alt="Foto del socio" class="hidden w-full h-full object-cover" />
+              <video id="nm-camera-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+              <div id="nm-photo-placeholder" class="text-center text-zinc-400 px-3 flex flex-col items-center">
+                <svg class="w-9 h-9 mb-1 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+                <span class="text-xs font-medium">Sin foto</span>
+              </div>
+            </div>
+
+            <p id="nm-photo-info" class="text-xs text-zinc-500 text-center min-h-[1rem]">Se comprime automáticamente (&lt;80 KB)</p>
+
+            <div class="grid grid-cols-2 gap-2 w-full">
+              <button type="button" id="btn-nm-open-cam" class="touch-btn btn-brand px-3 py-2 rounded-xl text-xs font-semibold">
+                Cámara
+              </button>
+              <label class="touch-btn px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-800 text-xs font-semibold flex items-center justify-center cursor-pointer">
+                Subir foto
+                <input id="nm-photo-file" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+
+            <div id="nm-cam-controls" class="hidden grid grid-cols-2 gap-2 w-full">
+              <button type="button" id="btn-nm-take-snap" class="touch-btn btn-money px-3 py-2 rounded-xl text-xs font-semibold">
+                Capturar
+              </button>
+              <button type="button" id="btn-nm-close-cam" class="touch-btn px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-700 text-xs font-semibold">
+                Cancelar
+              </button>
+            </div>
+          </div>
+
+          <!-- Nombre y teléfono -->
+          <div class="md:col-span-7 space-y-4">
+            <div>
+              <label for="nm-name" class="block text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">Nombre Completo *</label>
+              <input id="nm-name" type="text" required placeholder="Ej. Mariana López Torres"
+                class="pos-input w-full rounded-xl px-4 py-3.5 text-base" />
+            </div>
+            <div>
+              <label for="nm-phone" class="block text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">Teléfono / WhatsApp (10 dígitos) *</label>
+              <input id="nm-phone" type="tel" required placeholder="Ej. 4431234567"
+                class="pos-input w-full rounded-xl px-4 py-3.5 text-base tabular-nums" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Selección de Plan -->
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-500">1. Selecciona Plan de Membresía *</label>
+          <input type="hidden" id="nm-plan-id" />
+          <div id="nm-plans-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        </div>
+
+        <!-- Método de Pago -->
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-500">2. Método de Pago *</label>
+          <input type="hidden" id="nm-payment-method" value="Efectivo" />
+          <div class="grid grid-cols-3 gap-3">
+            <button type="button" data-nm-pay="Efectivo" class="pay-btn selected touch-btn rounded-xl p-3 font-semibold text-sm">Efectivo</button>
+            <button type="button" data-nm-pay="Transferencia" class="pay-btn touch-btn rounded-xl p-3 font-semibold text-sm">Transferencia</button>
+            <button type="button" data-nm-pay="Tarjeta" class="pay-btn touch-btn rounded-xl p-3 font-semibold text-sm">Tarjeta</button>
+          </div>
+        </div>
+
+        <!-- Botón Guardar -->
+        <button id="btn-nm-submit" type="submit" class="touch-btn btn-money w-full py-4 rounded-xl font-bold text-base sm:text-lg shadow-sm tabular-nums">
+          Registrar Cliente y Cobrar
+        </button>
+      </form>
+    </section>
+
+    <!-- =====================================================
+         VISTA 3: DIRECTORIO DE CLIENTES Y RENOVACIONES
+    ====================================================== -->
+    <section id="view-members" class="app-view hidden space-y-4">
+      <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input id="members-search" type="text" placeholder="Buscar cliente por nombre o teléfono..."
+            class="pos-input flex-1 rounded-xl px-4 py-3 text-base" />
+          <button id="btn-go-new-member" class="touch-btn btn-brand px-5 py-3 rounded-xl font-semibold text-sm shrink-0 shadow-sm">
+            + Nuevo Cliente
+          </button>
+        </div>
+
+        <!-- Filtros rápidos -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button data-member-filter="all" class="member-filter-btn subtab-btn active touch-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold tabular-nums">
+            Todos (<span id="count-all">0</span>)
+          </button>
+          <button data-member-filter="active" class="member-filter-btn subtab-btn touch-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold tabular-nums">
+            Activos (<span id="count-active">0</span>)
+          </button>
+          <button data-member-filter="warning" class="member-filter-btn subtab-btn touch-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold tabular-nums">
+            Por vencer (<span id="count-warning">0</span>)
+          </button>
+          <button data-member-filter="expired" class="member-filter-btn subtab-btn touch-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold tabular-nums">
+            Vencidos (<span id="count-expired">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <div id="members-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
+    </section>
+
+    <!-- =====================================================
+         VISTA 4: PUNTO DE VENTA (POS) E INVENTARIO
+    ====================================================== -->
+    <section id="view-pos" class="app-view hidden space-y-4">
+      <!-- Alerta Stock Bajo -->
+      <div id="pos-low-stock-alert" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-2.5 font-medium">
+        <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <span id="pos-low-stock-text"></span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Catálogo Botones Grandes -->
+        <div class="lg:col-span-8">
+          <div id="pos-products-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Carrito Rápido -->
+        <div class="lg:col-span-4 bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 space-y-4 sticky top-20">
+          <div class="flex items-center justify-between border-b border-zinc-200 pb-3">
+            <h3 class="text-base font-bold text-zinc-900">Ticket de Venta</h3>
+            <button id="btn-pos-clear" class="text-xs font-semibold text-[#B91C1C] hover:text-[#991B1B] px-2 py-1 rounded-md hover:bg-red-50">Limpiar</button>
+          </div>
+
+          <div id="pos-cart-items" class="space-y-2 max-h-64 overflow-y-auto">
+            <p class="text-sm text-zinc-400 text-center py-6">Toca un producto para agregarlo.</p>
+          </div>
+
+          <div class="border-t border-zinc-200 pt-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-500 font-semibold text-sm">Total</span>
+              <span id="pos-cart-total" class="text-2xl font-extrabold text-zinc-900 tabular-nums">$0.00</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-pos-pay="Efectivo" class="pos-pay-btn pay-btn selected touch-btn rounded-xl py-2 text-xs font-semibold">Efectivo</button>
+              <button type="button" data-pos-pay="Transferencia" class="pos-pay-btn pay-btn touch-btn rounded-xl py-2 text-xs font-semibold">Transf.</button>
+              <button type="button" data-pos-pay="Tarjeta" class="pos-pay-btn pay-btn touch-btn rounded-xl py-2 text-xs font-semibold">Tarjeta</button>
+            </div>
+
+            <button id="btn-pos-checkout" class="touch-btn btn-money w-full py-4 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed font-bold text-base shadow-sm tabular-nums">
+              Cobrar Venta
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         VISTA 5: CAJA, GASTOS Y CORTE DE TURNO
+    ====================================================== -->
+    <section id="view-cash" class="app-view hidden space-y-5">
+      <!-- KPIs Turno Actual -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+          <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Efectivo (Turno)</p>
+          <p id="cash-shift-efectivo" class="text-xl sm:text-2xl font-extrabold text-[#15803D] mt-1 tabular-nums">$0.00</p>
+        </div>
+        <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+          <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Transf. / Tarjeta</p>
+          <p id="cash-shift-digital" class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1 tabular-nums">$0.00</p>
+        </div>
+        <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+          <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Gastos de Caja</p>
+          <p id="cash-shift-gastos" class="text-xl sm:text-2xl font-extrabold text-[#B91C1C] mt-1 tabular-nums">$0.00</p>
+        </div>
+        <div class="bg-white border-2 border-zinc-900 shadow-sm rounded-2xl p-4">
+          <p class="text-xs text-zinc-600 font-bold uppercase tracking-wide">Esperado en Cajón</p>
+          <p id="cash-shift-esperado" class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1 tabular-nums">$0.00</p>
+        </div>
+      </div>
+
+      <!-- Acciones de Caja -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btn-open-expense-modal" class="touch-btn py-3.5 px-5 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] border border-[#FCA5A5] text-[#991B1B] font-bold text-sm sm:text-base shadow-sm">
+          − Registrar Gasto Chico de Caja
+        </button>
+        <button id="btn-open-cut-modal" class="touch-btn btn-money py-3.5 px-5 rounded-xl font-bold text-sm sm:text-base shadow-sm">
+          Realizar Corte de Turno
+        </button>
+      </div>
+
+      <!-- Sub-pestañas Caja -->
+      <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex gap-2">
+          <button data-cash-tab="movements" class="cash-tab-btn subtab-btn active touch-btn px-4 py-2 rounded-xl text-sm font-semibold">Movimientos del Turno</button>
+          <button data-cash-tab="cuts" class="cash-tab-btn subtab-btn touch-btn px-4 py-2 rounded-xl text-sm font-semibold">Historial de Cortes</button>
+        </div>
+
+        <div id="cash-panel-movements" class="space-y-2.5">
+          <p class="text-xs text-zinc-500">Política de auditoría: los cobros no pueden borrarse ni editarse. Solo pueden anularse dejando registro del motivo.</p>
+          <div id="cash-movements-list" class="space-y-2"></div>
+        </div>
+
+        <div id="cash-panel-cuts" class="hidden space-y-2">
+          <div id="cash-cuts-history-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         VISTA 6: REPORTES Y ADMINISTRACIÓN (PROTEGIDO POR PIN)
+    ====================================================== -->
+    <section id="view-admin" class="app-view hidden space-y-5">
+      <!-- Sub-navegación Admin -->
+      <div class="flex flex-wrap gap-2 bg-white border border-zinc-200 shadow-sm p-2 rounded-2xl">
+        <button data-admin-tab="reports" class="admin-tab-btn subtab-btn active touch-btn px-4 py-2 rounded-xl text-sm font-semibold">Reportes Financieros</button>
+        <button data-admin-tab="inventory" class="admin-tab-btn subtab-btn touch-btn px-4 py-2 rounded-xl text-sm font-semibold">Productos y Stock</button>
+        <button data-admin-tab="plans" class="admin-tab-btn subtab-btn touch-btn px-4 py-2 rounded-xl text-sm font-semibold">Planes y Precios</button>
+        <button data-admin-tab="system" class="admin-tab-btn subtab-btn touch-btn px-4 py-2 rounded-xl text-sm font-semibold">Respaldos y Sistema</button>
+      </div>
+
+      <!-- PANEL REPORTES -->
+      <div id="admin-panel-reports" class="admin-panel space-y-5">
+        <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-2">
+              <button data-period="daily" class="period-btn subtab-btn touch-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold">Hoy</button>
+              <button data-period="weekly" class="period-btn subtab-btn touch-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold">Últimos 7 días</button>
+              <button data-period="monthly" class="period-btn subtab-btn active touch-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold">Este Mes</button>
+              <button data-period="annual" class="period-btn subtab-btn touch-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold">Este Año</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <input id="report-date-start" type="date" class="pos-input rounded-lg px-2.5 py-2 text-xs font-medium tabular-nums" />
+              <span class="text-zinc-500">a</span>
+              <input id="report-date-end" type="date" class="pos-input rounded-lg px-2.5 py-2 text-xs font-medium tabular-nums" />
+              <button id="btn-report-apply" class="touch-btn btn-brand px-4 py-2 rounded-lg font-semibold">Aplicar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tarjetas KPI -->
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+            <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Ingresos Totales (Netos)</p>
+            <p id="kpi-total-income" class="text-2xl font-extrabold text-[#15803D] mt-1 tabular-nums">$0.00</p>
+          </div>
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+            <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Efectivo vs Transf./Tarjeta</p>
+            <p id="kpi-payment-split" class="text-sm sm:text-base font-bold text-zinc-900 mt-2 tabular-nums">—</p>
+          </div>
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+            <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Membresías vs Inventario</p>
+            <p id="kpi-source-split" class="text-sm sm:text-base font-bold text-zinc-900 mt-2 tabular-nums">—</p>
+          </div>
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+            <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Gastos Operativos</p>
+            <p id="kpi-expenses" class="text-2xl font-extrabold text-[#B91C1C] mt-1 tabular-nums">$0.00</p>
+          </div>
+          <div class="bg-white border-2 border-zinc-900 shadow-sm rounded-2xl p-4">
+            <p class="text-xs text-zinc-600 font-bold uppercase tracking-wide">Utilidad Neta Operativa</p>
+            <p id="kpi-net-profit" class="text-2xl font-extrabold text-zinc-900 mt-1 tabular-nums">$0.00</p>
+          </div>
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-4">
+            <p class="text-xs text-zinc-500 font-semibold uppercase tracking-wide">Estado de Cartera</p>
+            <p id="kpi-members-status" class="text-sm sm:text-base font-bold text-zinc-900 mt-2 tabular-nums">—</p>
+          </div>
+        </div>
+
+        <!-- Gráficas Chart.js -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 bg-white border border-zinc-200 shadow-sm rounded-2xl p-5">
+            <h3 class="text-sm font-bold text-zinc-800 mb-3">Tendencia de Ingresos vs Gastos</h3>
+            <div class="relative h-72">
+              <canvas id="chart-income-trend"></canvas>
+            </div>
+          </div>
+          <div class="lg:col-span-4 bg-white border border-zinc-200 shadow-sm rounded-2xl p-5">
+            <h3 class="text-sm font-bold text-zinc-800 mb-3">Distribución de Ingresos</h3>
+            <div class="relative h-72">
+              <canvas id="chart-category-dist"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL INVENTARIO -->
+      <div id="admin-panel-inventory" class="admin-panel hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-zinc-900">Gestión de Productos POS</h3>
+          <button id="btn-admin-add-product" class="touch-btn btn-brand px-4 py-2 rounded-xl font-semibold text-sm shadow-sm">
+            + Nuevo Producto
+          </button>
+        </div>
+        <div id="admin-products-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+      </div>
+
+      <!-- PANEL PLANES -->
+      <div id="admin-panel-plans" class="admin-panel hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-zinc-900">Planes de Membresía</h3>
+          <button id="btn-admin-add-plan" class="touch-btn btn-brand px-4 py-2 rounded-xl font-semibold text-sm shadow-sm">
+            + Nuevo Plan
+          </button>
+        </div>
+        <div id="admin-plans-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+      </div>
+
+      <!-- PANEL SISTEMA Y RESPALDOS -->
+      <div id="admin-panel-system" class="admin-panel hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Configuración -->
+          <form id="form-gym-config" class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 space-y-4">
+            <h3 class="text-base font-bold text-zinc-900">Configuración del Gimnasio</h3>
+            <div>
+              <label for="cfg-gym-name" class="block text-xs font-semibold text-zinc-500 mb-1">Nombre del Gimnasio (aparece en credenciales)</label>
+              <input id="cfg-gym-name" type="text" required class="pos-input w-full rounded-xl px-4 py-3 text-sm" />
+            </div>
+            <div>
+              <label for="cfg-admin-pin" class="block text-xs font-semibold text-zinc-500 mb-1">PIN Modo Dueño / Admin (4 a 6 dígitos)</label>
+              <input id="cfg-admin-pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" required class="pos-input w-full rounded-xl px-4 py-3 text-sm tabular-nums" />
+            </div>
+            <button type="submit" class="touch-btn btn-brand w-full py-3 rounded-xl font-semibold shadow-sm">
+              Guardar Configuración
+            </button>
+          </form>
+
+          <!-- Exportaciones y Respaldos -->
+          <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-zinc-900">Exportación y Respaldos</h3>
+            <p class="text-xs text-zinc-500">Todos los datos viven localmente en IndexedDB. Haz respaldos JSON periódicos antes de limpiar caché del navegador.</p>
+            <button id="btn-export-csv" class="touch-btn w-full py-3 px-4 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-900 font-semibold text-sm text-left flex items-center justify-between">
+              <span>Exportar Movimientos a CSV (Excel)</span>
+              <span class="text-[#15803D] font-bold">Descargar →</span>
+            </button>
+            <button id="btn-export-json" class="touch-btn w-full py-3 px-4 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-900 font-semibold text-sm text-left flex items-center justify-between">
+              <span>Exportar Respaldo Completo (JSON)</span>
+              <span class="text-zinc-700 font-bold">Descargar →</span>
+            </button>
+            <label class="touch-btn w-full py-3 px-4 rounded-xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-300 text-zinc-800 font-semibold text-sm flex items-center justify-between cursor-pointer">
+              <span>Importar Respaldo JSON</span>
+              <span class="text-zinc-600 font-bold">Seleccionar →</span>
+              <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Datos Demo / Producción -->
+        <div class="bg-white border border-zinc-200 shadow-sm rounded-2xl p-5 space-y-3">
+          <h3 class="text-base font-bold text-zinc-900">Entorno de Demostración y Arranque Real</h3>
+          <p class="text-xs text-zinc-500">Usa estos controles para demostrar el sistema a clientes o dejarlo limpio listo para producción.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="btn-restore-demo" class="touch-btn py-3.5 px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-900 font-semibold text-sm">
+              Restaurar datos demo
+            </button>
+            <button id="btn-wipe-production" class="touch-btn py-3.5 px-4 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] border border-[#FCA5A5] text-[#991B1B] font-semibold text-sm">
+              Vaciar base para uso real
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- NAVEGACIÓN INFERIOR MÓVIL/TABLET -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-zinc-200 px-1.5 py-1.5 grid grid-cols-6 gap-1 shadow-[0_-1px_3px_rgba(0,0,0,0.05)]" aria-label="Navegación móvil">
+    <button data-view="checkin" class="nav-item active flex flex-col items-center justify-center py-2 rounded-xl border border-transparent text-[11px] font-semibold">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2" />
+      </svg>
+      <span>Acceso</span>
+    </button>
+    <button data-view="new-member" class="nav-item flex flex-col items-center justify-center py-2 rounded-xl border border-transparent text-[11px] font-semibold">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+      </svg>
+      <span>Nuevo</span>
+    </button>
+    <button data-view="members" class="nav-item flex flex-col items-center justify-center py-2 rounded-xl border border-transparent text-[11px] font-semibold">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+      <span>Clientes</span>
+    </button>
+    <button data-view="pos" class="nav-item flex flex-col items-center justify-center py-2 rounded-xl border border-transparent text-[11px] font-semibold">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+      </svg>
+      <span>POS</span>
+    </button>
+    <button data-view="cash" class="nav-item flex flex-col items-center justify-center py-2 rounded-xl border border-transparent text-[11px] font-semibold">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+      </svg>
+      <span>Caja</span>
+    </button>
+    <button data-view="admin" class="nav-item flex flex-col items-center justify-center py-2 rounded-xl border border-transparent text-[11px] font-semibold">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+      </svg>
+      <span>Admin</span>
+    </button>
+  </nav>
+
+  <!-- =====================================================
+       OVERLAY SEMÁFORO GIGANTE DE CHECK-IN
+  ====================================================== -->
+  <div id="checkin-result-overlay" class="hidden fixed inset-0 z-50 bg-zinc-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="checkin-result-card" class="animate-pop w-full max-w-lg rounded-3xl border-4 p-6 sm:p-8 text-center space-y-5 shadow-2xl text-white">
+      <div id="checkin-status-badge" class="inline-block px-5 py-2 rounded-full text-sm sm:text-base font-extrabold uppercase tracking-wider bg-black/25 text-white"></div>
+
+      <div class="flex justify-center">
+        <img id="checkin-member-photo" src="" alt="Foto cliente" class="w-40 h-40 sm:w-48 sm:h-48 rounded-3xl object-cover border-4 border-white/40 shadow-xl bg-zinc-900" />
+      </div>
+
+      <div class="space-y-1">
+        <h2 id="checkin-member-name" class="text-2xl sm:text-3xl font-extrabold text-white"></h2>
+        <p id="checkin-member-plan" class="text-base text-white/90 font-semibold"></p>
+        <p id="checkin-member-days" class="text-xl sm:text-2xl font-extrabold pt-1 text-white"></p>
+      </div>
+
+      <div id="checkin-extra-msg" class="hidden p-3.5 rounded-xl bg-black/25 text-sm font-semibold text-white"></div>
+
+      <div class="flex flex-col sm:flex-row gap-3 pt-2">
+        <button id="btn-checkin-renew" class="hidden touch-btn flex-1 py-4 rounded-2xl bg-white text-zinc-900 font-extrabold text-lg hover:bg-zinc-100 shadow-md">
+          Renovar Ahora
+        </button>
+        <button id="btn-checkin-close" class="touch-btn flex-1 py-4 rounded-2xl bg-black/25 hover:bg-black/40 border-2 border-white/40 text-white font-extrabold text-lg">
+          Listo / Siguiente
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL: PIN MODO DUEÑO / ADMIN
+  ====================================================== -->
+  <div id="modal-pin" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="animate-pop bg-white border border-zinc-200 rounded-2xl p-6 w-full max-w-xs space-y-5 text-center shadow-2xl">
+      <div>
+        <h3 class="text-lg font-bold text-zinc-900">Acceso Dueño / Admin</h3>
+        <p class="text-xs text-zinc-500 mt-1">Ingresa el PIN de seguridad (demo: 1234)</p>
+      </div>
+      <div id="pin-display" class="h-14 rounded-xl bg-zinc-50 border border-zinc-300 flex items-center justify-center text-3xl tracking-[0.5em] font-extrabold text-zinc-900 tabular-nums"></div>
+      <div id="pin-error" class="hidden text-xs font-semibold text-[#B91C1C]">PIN incorrecto. Intenta de nuevo.</div>
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" data-pin-key="1" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">1</button>
+        <button type="button" data-pin-key="2" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">2</button>
+        <button type="button" data-pin-key="3" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">3</button>
+        <button type="button" data-pin-key="4" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">4</button>
+        <button type="button" data-pin-key="5" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">5</button>
+        <button type="button" data-pin-key="6" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">6</button>
+        <button type="button" data-pin-key="7" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">7</button>
+        <button type="button" data-pin-key="8" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">8</button>
+        <button type="button" data-pin-key="9" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">9</button>
+        <button type="button" id="btn-pin-cancel" class="touch-btn py-3.5 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-600 text-sm font-semibold">Salir</button>
+        <button type="button" data-pin-key="0" class="pin-key touch-btn py-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xl font-bold tabular-nums">0</button>
+        <button type="button" id="btn-pin-back" class="touch-btn py-3.5 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 text-lg font-bold">⌫</button>
+      </div>
+      <button type="button" id="btn-pin-submit" class="touch-btn btn-brand w-full py-3.5 rounded-xl font-bold">
+        Entrar
+      </button>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL: RENOVACIÓN EN 2 TOQUES
+  ====================================================== -->
+  <div id="modal-renew" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 w-full max-w-lg space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 class="text-lg font-bold text-zinc-900">Renovar Membresía</h3>
+        <button type="button" data-close-modal="modal-renew" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <div id="renew-member-info" class="flex items-center gap-3 p-3 rounded-xl bg-zinc-50 border border-zinc-200"></div>
+      <div class="space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-zinc-500">1. Elige Plan</p>
+        <div id="renew-plans-grid" class="grid grid-cols-2 gap-2.5"></div>
+      </div>
+      <div class="space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-zinc-500">2. Método de Pago</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-renew-pay="Efectivo" class="renew-pay-btn pay-btn selected touch-btn rounded-xl py-2.5 text-xs font-semibold">Efectivo</button>
+          <button type="button" data-renew-pay="Transferencia" class="renew-pay-btn pay-btn touch-btn rounded-xl py-2.5 text-xs font-semibold">Transf.</button>
+          <button type="button" data-renew-pay="Tarjeta" class="renew-pay-btn pay-btn touch-btn rounded-xl py-2.5 text-xs font-semibold">Tarjeta</button>
+        </div>
+      </div>
+      <div id="renew-new-expiry-preview" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-semibold text-center tabular-nums"></div>
+      <button id="btn-confirm-renew" class="touch-btn btn-money w-full py-4 rounded-xl font-bold text-base shadow-sm">
+        Confirmar Renovación y Cobrar
+      </button>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL: CREDENCIAL DIGITAL + WHATSAPP
+  ====================================================== -->
+  <div id="modal-credential" class="hidden fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 w-full max-w-md space-y-4 text-center max-h-[94vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 class="text-lg font-bold text-zinc-900">Credencial Digital QR</h3>
+        <button type="button" data-close-modal="modal-credential" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <div class="flex justify-center">
+        <canvas id="credential-canvas" class="max-w-full h-auto rounded-2xl shadow-lg border border-zinc-200"></canvas>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button id="btn-cred-download" class="touch-btn btn-brand py-3.5 px-4 rounded-xl font-semibold text-sm">
+          Descargar Imagen
+        </button>
+        <a id="btn-cred-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="touch-btn btn-money py-3.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5">
+          Enviar por WhatsApp
+        </a>
+      </div>
+      <p class="text-[11px] text-zinc-500">Tip: Descarga la imagen primero y adjúntala directamente en el chat de WhatsApp que se abrirá.</p>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL: REGISTRAR GASTO CHICO
+  ====================================================== -->
+  <div id="modal-expense" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="form-expense" class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 class="text-lg font-bold text-zinc-900">Registrar Gasto de Caja</h3>
+        <button type="button" data-close-modal="modal-expense" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <div>
+        <label for="exp-concept" class="block text-xs font-semibold text-zinc-500 mb-1">Concepto Obligatorio *</label>
+        <input id="exp-concept" type="text" required placeholder="Ej. 3 garrafones de agua / Cloro y jergas"
+          class="pos-input w-full rounded-xl px-4 py-3 text-sm" />
+      </div>
+      <div>
+        <label for="exp-amount" class="block text-xs font-semibold text-zinc-500 mb-1">Monto (MXN) *</label>
+        <input id="exp-amount" type="number" step="0.50" min="1" required placeholder="0.00"
+          class="pos-input w-full rounded-xl px-4 py-3 text-xl font-bold tabular-nums" />
+      </div>
+      <button type="submit" class="touch-btn w-full py-3.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold shadow-sm">
+        Registrar Salida de Efectivo
+      </button>
+    </form>
+  </div>
+
+  <!-- =====================================================
+       MODAL: ANULAR MOVIMIENTO (AUDITORÍA)
+  ====================================================== -->
+  <div id="modal-void" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="form-void" class="animate-pop bg-white border border-red-200 rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 class="text-lg font-bold text-[#991B1B]">Anular Movimiento</h3>
+        <button type="button" data-close-modal="modal-void" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <div id="void-tx-summary" class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-zinc-700"></div>
+      <input type="hidden" id="void-tx-id" />
+      <div>
+        <label for="void-reason-input" class="block text-xs font-semibold text-zinc-500 mb-1">Motivo de Anulación (Obligatorio) *</label>
+        <textarea id="void-reason-input" rows="3" required minlength="5" placeholder="Ej. Cobro duplicado por error de captura"
+          class="pos-input w-full rounded-xl px-4 py-3 text-sm"></textarea>
+      </div>
+      <button type="submit" class="touch-btn w-full py-3.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold shadow-sm">
+        Confirmar Anulación (Irreversible)
+      </button>
+    </form>
+  </div>
+
+  <!-- =====================================================
+       MODAL: CORTE DE TURNO
+  ====================================================== -->
+  <div id="modal-shift-cut" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="form-shift-cut" class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 class="text-lg font-bold text-zinc-900">Corte de Caja del Turno</h3>
+        <button type="button" data-close-modal="modal-shift-cut" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <div id="cut-summary-box" class="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2 text-sm tabular-nums"></div>
+      <div>
+        <label for="cut-counted-cash" class="block text-xs font-semibold text-zinc-500 mb-1">Efectivo Físico Contado en Cajón (MXN) *</label>
+        <input id="cut-counted-cash" type="number" step="0.50" min="0" required placeholder="0.00"
+          class="pos-input w-full rounded-xl px-4 py-3.5 text-2xl font-extrabold tabular-nums" />
+      </div>
+      <div id="cut-diff-display" class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center font-bold text-sm text-zinc-600"></div>
+      <div>
+        <label for="cut-notes" class="block text-xs font-semibold text-zinc-500 mb-1">Observaciones del Turno (Opcional)</label>
+        <input id="cut-notes" type="text" placeholder="Ej. Turno matutino — Ana"
+          class="pos-input w-full rounded-xl px-4 py-2.5 text-sm" />
+      </div>
+      <button type="submit" class="touch-btn btn-money w-full py-4 rounded-xl font-bold text-base shadow-sm">
+        Cerrar Turno y Guardar Corte
+      </button>
+    </form>
+  </div>
+
+  <!-- =====================================================
+       MODAL: PRODUCTO (ADMIN)
+  ====================================================== -->
+  <div id="modal-product" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="form-product" class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 id="modal-product-title" class="text-lg font-bold text-zinc-900">Producto POS</h3>
+        <button type="button" data-close-modal="modal-product" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <input type="hidden" id="prod-id" />
+      <div>
+        <label for="prod-name" class="block text-xs font-semibold text-zinc-500 mb-1">Nombre *</label>
+        <input id="prod-name" type="text" required class="pos-input w-full rounded-xl px-4 py-3 text-sm" />
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label for="prod-price" class="block text-xs font-semibold text-zinc-500 mb-1">Precio *</label>
+          <input id="prod-price" type="number" step="0.50" min="1" required class="pos-input w-full rounded-xl px-3 py-3 text-sm tabular-nums" />
+        </div>
+        <div>
+          <label for="prod-stock" class="block text-xs font-semibold text-zinc-500 mb-1">Stock</label>
+          <input id="prod-stock" type="number" min="0" required class="pos-input w-full rounded-xl px-3 py-3 text-sm tabular-nums" />
+        </div>
+        <div>
+          <label for="prod-min-stock" class="block text-xs font-semibold text-zinc-500 mb-1">Stock Mín.</label>
+          <input id="prod-min-stock" type="number" min="0" required class="pos-input w-full rounded-xl px-3 py-3 text-sm tabular-nums" />
+        </div>
+      </div>
+      <label class="flex items-center gap-3 p-3 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+        <input id="prod-track-stock" type="checkbox" checked class="w-4 h-4 accent-zinc-900" />
+        <span class="text-xs sm:text-sm text-zinc-700">Controlar inventario físico (desmarcar para servicios como Visita diaria)</span>
+      </label>
+      <button type="submit" class="touch-btn btn-brand w-full py-3.5 rounded-xl font-bold shadow-sm">
+        Guardar Producto
+      </button>
+    </form>
+  </div>
+
+  <!-- =====================================================
+       MODAL: PLAN DE MEMBRESÍA (ADMIN)
+  ====================================================== -->
+  <div id="modal-plan" class="hidden fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="form-plan" class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 id="modal-plan-title" class="text-lg font-bold text-zinc-900">Plan de Membresía</h3>
+        <button type="button" data-close-modal="modal-plan" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
+      </div>
+      <input type="hidden" id="plan-id" />
+      <div>
+        <label for="plan-name" class="block text-xs font-semibold text-zinc-500 mb-1">Nombre del Plan *</label>
+        <input id="plan-name" type="text" required placeholder="Ej. Mensualidad General" class="pos-input w-full rounded-xl px-4 py-3 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="plan-days" class="block text-xs font-semibold text-zinc-500 mb-1">Duración (días) *</label>
+          <input id="plan-days" type="number" min="1" required class="pos-input w-full rounded-xl px-4 py-3 text-sm tabular-nums" />
+        </div>
+        <div>
+          <label for="plan-price" class="block text-xs font-semibold text-zinc-500 mb-1">Precio (MXN) *</label>
+          <input id="plan-price" type="number" step="1" min="1" required class="pos-input w-full rounded-xl px-4 py-3 text-sm tabular-nums" />
+        </div>
+      </div>
+      <button type="submit" class="touch-btn btn-brand w-full py-3.5 rounded-xl font-bold shadow-sm">
+        Guardar Plan
+      </button>
+    </form>
+  </div>
+
+  <!-- Contenedor oculto para generación de QR en memoria -->
+  <div id="qr-hidden-host" class="hidden" aria-hidden="true"></div>
+
+  <!-- Contenedor de Toasts -->
+  <div id="toast-container" class="fixed top-16 right-3 sm:right-6 z-50 space-y-2 max-w-sm w-[calc(100%-1.5rem)] pointer-events-none"></div>
+
+  <!-- Script Principal Modular -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
