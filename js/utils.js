@@ -644,6 +644,70 @@ export function triggerFileDownload(urlOrDataUrl, filename) {
 }
 
 /**
+ * Convierte un <canvas> en Blob de forma asíncrona.
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} [mimeType='image/png']
+ * @returns {Promise<Blob>}
+ */
+function canvasToBlob(canvas, mimeType = 'image/png') {
+  return new Promise((resolve, reject) => {
+    if (!canvas || typeof canvas.toBlob !== 'function') {
+      reject(new Error('El navegador no soporta la exportación de imagen desde Canvas.'));
+      return;
+    }
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('No se pudo generar el archivo PNG del pase.'));
+        return;
+      }
+      resolve(blob);
+    }, mimeType);
+  });
+}
+
+/**
+ * Comparte un <canvas> como archivo PNG mediante Web Share API (iOS PWA standalone)
+ * o hace fallback a descarga por Blob URL en escritorio.
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} filename
+ * @returns {Promise<{ method: 'share'|'download', cancelled: boolean }>}
+ */
+export async function shareOrDownloadCanvas(canvas, filename) {
+  const blob = await canvasToBlob(canvas, 'image/png');
+  const file = new File([blob], filename, { type: blob.type || 'image/png' });
+
+  let canShareFiles = false;
+  if (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function'
+  ) {
+    try {
+      canShareFiles = navigator.canShare({ files: [file] });
+    } catch {
+      canShareFiles = false;
+    }
+  }
+
+  if (canShareFiles) {
+    try {
+      await navigator.share({ files: [file] });
+      return { method: 'share', cancelled: false };
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return { method: 'share', cancelled: true };
+      }
+      throw err;
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  triggerFileDownload(objectUrl, filename);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  return { method: 'download', cancelled: false };
+}
+
+/**
  * Construye enlace directo a WhatsApp (wa.me) normalizando teléfonos de 10 dígitos a México (+52).
  * @param {string} phone
  * @param {string} message

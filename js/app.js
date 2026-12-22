@@ -20,6 +20,7 @@ import {
   generateAvatarDataURL,
   renderMemberCredential,
   triggerFileDownload,
+  shareOrDownloadCanvas,
   buildWhatsAppLink,
   exportTransactionsToCSV,
   showToast,
@@ -843,9 +844,24 @@ async function handleNewMemberSubmit(event) {
 async function openCredentialModal(member) {
   try {
     state.credentialMember = member;
-    openModal('modal-credential');
     const canvas = $('credential-canvas');
-    await renderMemberCredential(canvas, member, state.config.gymName);
+    const previewImg = $('credential-preview-img');
+
+    if (previewImg) {
+      previewImg.classList.add('hidden');
+      previewImg.removeAttribute('src');
+    }
+
+    openModal('modal-credential');
+    const dataUrl = await renderMemberCredential(canvas, member, state.config.gymName);
+
+    if (previewImg) {
+      previewImg.src = dataUrl;
+      previewImg.classList.remove('hidden');
+      canvas.classList.add('hidden');
+    } else {
+      canvas.classList.remove('hidden');
+    }
 
     const waMessage = `¡Hola ${member.name}! Bienvenido(a) a ${state.config.gymName}. Aquí tienes tu credencial digital con código QR (Plan: ${member.planName}, vigente hasta el ${formatDateShort(member.expiresAt)}). Preséntala en recepción al llegar.`;
     $('btn-cred-whatsapp').href = buildWhatsAppLink(member.phone, waMessage);
@@ -854,16 +870,34 @@ async function openCredentialModal(member) {
   }
 }
 
-function downloadCurrentCredential() {
+async function downloadCurrentCredential() {
   if (!state.credentialMember) return;
+
+  const btn = $('btn-cred-download');
   const canvas = $('credential-canvas');
   const safeName = state.credentialMember.name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9]+/g, '_');
-  const dataUrl = canvas.toDataURL('image/png');
-  triggerFileDownload(dataUrl, `Credencial_${safeName}.png`);
-  showToast('Credencial descargada en PNG.', 'success');
+  const filename = `Credencial_${safeName}.png`;
+
+  if (btn) btn.disabled = true;
+
+  try {
+    const result = await shareOrDownloadCanvas(canvas, filename);
+    if (result.cancelled) return;
+
+    if (result.method === 'share') {
+      showToast('Pase compartido / guardado correctamente.', 'success');
+    } else {
+      showToast('Pase descargado en PNG.', 'success');
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showToast(err?.message || 'No se pudo compartir ni guardar el pase.', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ============================================================================
