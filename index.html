@@ -664,24 +664,25 @@
   <!-- =====================================================
        MODAL: CREDENCIAL DIGITAL + WHATSAPP
   ====================================================== -->
-  <div id="modal-credential" class="hidden fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+<div id="modal-credential" class="hidden fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="animate-pop bg-white border border-zinc-200 rounded-2xl p-5 w-full max-w-md space-y-4 text-center max-h-[94vh] overflow-y-auto shadow-2xl">
       <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
         <h3 class="text-lg font-bold text-zinc-900">Credencial Digital QR</h3>
         <button type="button" data-close-modal="modal-credential" class="text-zinc-400 hover:text-zinc-900 text-2xl leading-none px-2">&times;</button>
       </div>
       <div class="flex justify-center">
-        <canvas id="credential-canvas" class="max-w-full h-auto rounded-2xl shadow-lg border border-zinc-200"></canvas>
+        <canvas id="credential-canvas" class="hidden"></canvas>
+        <img id="credential-preview-img" src="" alt="Credencial Digital QR" class="hidden max-w-full h-auto rounded-2xl shadow-lg border border-zinc-200 select-auto" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <button id="btn-cred-download" class="touch-btn btn-brand py-3.5 px-4 rounded-xl font-semibold text-sm">
-          Descargar Imagen
+        <button id="btn-cred-download" type="button" class="touch-btn btn-brand py-3.5 px-4 rounded-xl font-semibold text-sm">
+          Compartir / Guardar Pase
         </button>
         <a id="btn-cred-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="touch-btn btn-money py-3.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5">
           Enviar por WhatsApp
         </a>
       </div>
-      <p class="text-[11px] text-zinc-500">Tip: Descarga la imagen primero y adjúntala directamente en el chat de WhatsApp que se abrirá.</p>
+      <p class="text-[11px] text-zinc-500">En iPhone puedes usar "Compartir / Guardar Pase" o mantener presionada la imagen para guardarla en Fotos.</p>
     </div>
   </div>
 
